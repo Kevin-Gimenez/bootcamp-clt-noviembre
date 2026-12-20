@@ -42,6 +42,17 @@ Content-Type: application/json
   "stock": -1
 }
 
+### Crear con stock menor al minimo configurado (400)
+POST {{baseUrl}}/v1/api/products
+Content-Type: application/json
+
+{
+  "name": "Producto sin stock inicial",
+  "description": "El minimo predeterminado es 1",
+  "price": 10.00,
+  "stock": 0
+}
+
 ### Reemplazar producto (PUT)
 PUT {{baseUrl}}/v1/api/products/{{productId}}
 Content-Type: application/json
@@ -72,3 +83,7 @@ DELETE {{baseUrl}}/v1/api/products/21
 
 ### Producto inexistente (404)
 GET {{baseUrl}}/v1/api/products/99999
+
+### Correlacion en logs (Seq)
+GET {{baseUrl}}/v1/api/products/{{productId}}
+X-Correlation-Id: demo-123

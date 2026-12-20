@@ -3,15 +3,20 @@ using Microsoft.Extensions.DependencyInjection;
 using BootcampCLTNoviembre.Application.Abstractions.Messaging;
 using BootcampCLTNoviembre.Application.Behaviors;
 using BootcampCLTNoviembre.Application.Messaging;
+using BootcampCLTNoviembre.Application.Products;
 
 namespace BootcampCLTNoviembre.Application;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddApplication(this IServiceCollection services)
+    public static IServiceCollection AddApplication(this IServiceCollection services, ProductSettings productSettings)
     {
+        if (productSettings.MinimumStock < 0)
+            throw new InvalidOperationException("ProductSettings:MinimumStock no puede ser negativo.");
+
         var assembly = typeof(DependencyInjection).Assembly;
 
+        services.AddSingleton(productSettings);
         services.AddScoped<ISender, Sender>();
 
         // Registra todos los handlers (commands y queries) del ensamblado.

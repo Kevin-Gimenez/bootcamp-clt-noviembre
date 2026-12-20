@@ -1,0 +1,64 @@
+replicaCount: 3
+
+image:
+  repository: 19942709/bootcamp-clt-api
+  tag: "1.0"
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 9090
+
+# Configuracion no sensible. Las claves con doble guion bajo siguen la
+# convencion de configuracion jerarquica de .NET.
+configMap:
+  name: bootcamp-api-config
+  aspnetcoreEnvironment: Development
+  aspnetcoreHttpPorts: "9090"
+  serilogMinimumLevel: Debug      # Debug|Information|Warning|Error|Fatal
+  serilogMicrosoftAspNetCore: Warning
+  serilogEntityFrameworkCore: Warning
+  serilogSystem: Warning
+  minimumStock: "1"
+  # Servicio interno de Seq (manifiesto en k8s/seq/, namespace "logging").
+  seqServerUrl: http://seq.logging.svc.cluster.local:5341
+
+# El Deployment siempre referencia este nombre. De forma predeterminada, el
+# Secret se crea fuera de Helm para no versionar credenciales.
+secret:
+  name: bootcamp-api-secret
+  create: false
+  connectionString: ""
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+
+probes:
+  startup:
+    failureThreshold: 30
+    periodSeconds: 2
+  readiness:
+    initialDelaySeconds: 2
+    periodSeconds: 10
+  liveness:
+    initialDelaySeconds: 10
+    periodSeconds: 20
+
+podSecurityContext:
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+

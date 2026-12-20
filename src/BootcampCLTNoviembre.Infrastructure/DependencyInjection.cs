@@ -18,7 +18,7 @@ public static class DependencyInjection
         if (string.IsNullOrWhiteSpace(connectionString))
             throw new InvalidOperationException(
                 $"Falta la cadena de conexion 'ConnectionStrings:{ConnectionStringName}'. " +
-                "Configurarla en appsettings.Development.json, user-secrets o la variable de entorno " +
+                "Configurarla mediante user-secrets o la variable de entorno " +
                 $"ConnectionStrings__{ConnectionStringName}.");
 
         // Npgsql gestiona el Connection Pooling automaticamente (Pooling=true por defecto).

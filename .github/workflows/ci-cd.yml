@@ -1,0 +1,161 @@
+name: CI-CD BootcampCLTNoviembre
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    name: Build, test and publish
+    runs-on: ubuntu-latest
+    outputs:
+      image_tag: ${{ steps.meta.outputs.tag }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set image tag
+        id: meta
+        shell: bash
+        run: echo "tag=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore BootcampCLTNoviembre.slnx
+
+      - name: Build
+        run: dotnet build BootcampCLTNoviembre.slnx --configuration Release --no-restore
+
+      - name: Test
+        run: dotnet test BootcampCLTNoviembre.slnx --configuration Release --no-build --verbosity normal
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v4
+
+      - name: Validate Helm chart
+        run: |
+          helm lint helm/bootcamp-api
+          helm template bootcamp-api helm/bootcamp-api --namespace bootcamp > /dev/null
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/bootcamp-clt-api:${{ steps.meta.outputs.tag }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/bootcamp-clt-api:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  cd:
+    name: Deploy to local Minikube
+    needs: ci
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 10
+    environment: local
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify Minikube context
+        shell: powershell
+        run: |
+          minikube status
+          kubectl config use-context minikube
+          kubectl cluster-info
+          helm version --short
+
+      - name: Deploy Seq
+        shell: powershell
+        run: |
+          kubectl apply -f k8s/seq/00-namespace.yaml
+          kubectl apply -f k8s/seq
+          kubectl rollout status deployment/seq --namespace logging --timeout=120s
+
+      - name: Deploy API with Helm
+        shell: powershell
+        env:
+          DB_CONNECTION_STRING: ${{ secrets.DB_CONNECTION_STRING }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:DB_CONNECTION_STRING)) {
+            throw 'Falta el secret DB_CONNECTION_STRING del environment local.'
+          }
+
+          helm upgrade --install bootcamp-api ./helm/bootcamp-api `
+            --namespace bootcamp `
+            --create-namespace `
+            --set image.repository=docker.io/${{ secrets.DOCKERHUB_USERNAME }}/bootcamp-clt-api `
+            --set-string image.tag=${{ needs.ci.outputs.image_tag }} `
+            --set image.pullPolicy=Always `
+            --set-string configMap.minimumStock=5 `
+            --set secret.create=true `
+            --set-string "secret.connectionString=$env:DB_CONNECTION_STRING" `
+            --rollback-on-failure `
+            --timeout 3m
+
+      - name: Verify deployment and API
+        shell: powershell
+        run: |
+          $expectedImage = "docker.io/${{ secrets.DOCKERHUB_USERNAME }}/bootcamp-clt-api:${{ needs.ci.outputs.image_tag }}"
+
+          helm status bootcamp-api --namespace bootcamp
+          if ($LASTEXITCODE -ne 0) { throw 'El release de Helm no esta disponible.' }
+
+          kubectl rollout status deployment/bootcamp-api --namespace bootcamp --timeout=120s
+          if ($LASTEXITCODE -ne 0) { throw 'El Deployment no completo el rollout.' }
+
+          $actualImage = kubectl get deployment bootcamp-api `
+            --namespace bootcamp `
+            -o jsonpath="{.spec.template.spec.containers[?(@.name=='api')].image}"
+          if ($actualImage -ne $expectedImage) {
+            throw "Imagen incorrecta. Esperada: $expectedImage. Desplegada: $actualImage"
+          }
+
+          $minimumStock = kubectl get configmap bootcamp-api-config `
+            --namespace bootcamp `
+            -o jsonpath="{.data.ProductSettings__MinimumStock}"
+          if ($minimumStock -ne '5') {
+            throw "Stock minimo incorrecto. Esperado: 5. Desplegado: $minimumStock"
+          }
+
+          kubectl get pods,services --namespace bootcamp
+
+          $smokePod = "bootcamp-api-smoke-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          kubectl run $smokePod `
+            --namespace bootcamp `
+            --image=curlimages/curl:8.12.1 `
+            --image-pull-policy=IfNotPresent `
+            --restart=Never `
+            --attach=true `
+            --rm `
+            --command -- `
+            curl --fail --silent --show-error --retry 10 --retry-delay 2 --max-time 10 `
+              http://bootcamp-api/v1/api/products
+          if ($LASTEXITCODE -ne 0) {
+            throw 'La prueba HTTP de la API fallo.'
+          }

@@ -17,6 +17,7 @@ internal static class ProductValidationRules
     public static IRuleBuilderOptions<T, decimal> ValidPrice<T>(this IRuleBuilder<T, decimal> rule)
         => rule.GreaterThanOrEqualTo(0).PrecisionScale(18, 2, ignoreTrailingZeros: true);
 
-    public static IRuleBuilderOptions<T, int> ValidStock<T>(this IRuleBuilder<T, int> rule)
-        => rule.GreaterThanOrEqualTo(0);
+    public static IRuleBuilderOptions<T, int> ValidStock<T>(this IRuleBuilder<T, int> rule, int minimumStock)
+        => rule.GreaterThanOrEqualTo(minimumStock)
+            .WithMessage($"El stock debe ser mayor o igual a {minimumStock}.");
 }
