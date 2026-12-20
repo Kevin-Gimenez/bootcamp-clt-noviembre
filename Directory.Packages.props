@@ -6,6 +6,7 @@
   <ItemGroup>
     <!-- Web -->
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.3" />
     <PackageVersion Include="Scalar.AspNetCore" Version="2.20.0" />
     <!-- Persistencia: EF Core + proveedor Npgsql (PostgreSQL). Mantener 10.0.x para net10.0. -->
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
