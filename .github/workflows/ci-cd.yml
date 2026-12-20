@@ -72,7 +72,7 @@ jobs:
           cache-to: type=gha,mode=max
 
   cd:
-    name: Deploy to local Minikube
+    name: Deploy to local Kubernetes (Docker Desktop)
     needs: ci
     runs-on: [self-hosted, Windows, X64]
     timeout-minutes: 10
@@ -82,11 +82,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Verify Minikube context
+      - name: Verify Kubernetes context (Docker Desktop)
         shell: powershell
         run: |
-          minikube status
-          kubectl config use-context minikube
+          kubectl config use-context docker-desktop
           kubectl cluster-info
           helm version --short
 
